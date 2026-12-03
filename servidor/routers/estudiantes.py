@@ -6,6 +6,7 @@ from deps import (
     limitar_escrituras_kiosko,
     limitar_lecturas_estudiante,
     require_auth,
+    require_kiosk_or_admin,
 )
 from fastapi import APIRouter, Depends, HTTPException, Request
 from models import Estudiante
@@ -39,9 +40,11 @@ def listar_estudiantes():
     return db_estudiantes.listar()
 
 
-@router.get("/catalogo", dependencies=[Depends(require_auth)])
+@router.get("/catalogo", dependencies=[Depends(require_kiosk_or_admin)])
 def catalogo():
-    """Facultades y sus carreras válidas, para el formulario de estudiantes del panel."""
+    """Facultades y sus carreras válidas: las usan el formulario de estudiantes del panel y el
+    de registro de los kioscos, que lo guardan en su base local. Sin rate limit: no tiene datos
+    personales y un kiosko lo pide como mucho una vez por hora."""
     return {facultad: list(carreras) for facultad, carreras in FACULTADES.items()}
 
 

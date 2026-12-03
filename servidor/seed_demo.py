@@ -19,6 +19,7 @@ from datetime import timedelta
 import tiempo
 from db.connection import conexion
 from db.schema import init_db
+from models.catalogo import FACULTADES
 
 SEED = 20260807
 # Genera datos ficticios de demo de forma reproducible; no es un uso criptográfico de random.
@@ -26,13 +27,6 @@ RNG = random.Random(SEED)  # nosec B311
 
 LETRAS_CARNET = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
 
-
-FACULTADES = {
-    "Ing. de Sistemas": ["Ingeniería de Sistemas y Computación", "Ciencias de la Computación"],
-    "Ciencias Económicas": ["Administración de Empresas", "Contaduría Pública"],
-    "Ciencias y Humanidades": ["Psicología", "Comunicación"],
-    "Ingeniería y Arquitectura": ["Ingeniería Civil", "Arquitectura"],
-}
 
 SEXO_OPCIONES = ["Masculino", "Femenino", "No especificado"]
 NOMBRES = [

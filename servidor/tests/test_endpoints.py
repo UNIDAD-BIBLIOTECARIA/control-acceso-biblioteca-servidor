@@ -543,9 +543,18 @@ def test_alta_de_estudiante_con_carrera_fuera_del_catalogo_da_422(client, admin_
     assert creados == []
 
 
-def test_catalogo_requiere_admin_y_lista_las_facultades(client, admin_sin_revocacion):
+def test_catalogo_requiere_credencial_y_lista_las_facultades(client, admin_sin_revocacion):
     assert client.get("/estudiantes/catalogo").status_code == 401
     token = tokens.create_token({"sub": "admin", "role": "admin", "csrf": "x"})
     r = client.get("/estudiantes/catalogo", headers={"Authorization": f"Bearer {token}"})
     assert r.status_code == 200
     assert "Ingeniería en Sistemas Informáticos" in r.json()["Departamento de Ingeniería y Arquitectura"]
+
+
+def test_catalogo_lo_puede_pedir_un_kiosko(client, monkeypatch):
+    monkeypatch.setattr(db_pcs, "obtener_api_key_hash", lambda pc_id: passwords.hash_api_key("clave-pc01"))
+    r = client.get("/estudiantes/catalogo", headers={"X-Kiosk-Key": "clave-pc01", "X-PC-Id": "PC-01"})
+    assert r.status_code == 200
+    assert "Extensión La Unión" in r.json()
+    r = client.get("/estudiantes/catalogo", headers={"X-Kiosk-Key": "otra", "X-PC-Id": "PC-01"})
+    assert r.status_code == 401

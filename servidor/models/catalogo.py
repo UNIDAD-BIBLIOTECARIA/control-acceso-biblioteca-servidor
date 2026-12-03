@@ -1,12 +1,16 @@
 """Catálogo de facultades (departamentos o extensiones) y sus carreras.
 
-Es el mismo que ofrece el formulario de registro del kiosko (`ui/registro.py`
-en el repo del cliente, donde la facultad de una extensión se guarda como
-"Extensión <sede>"). Validarlo solo en el kiosko no alcanzaba: con la API key de
-una PC se podían mandar valores arbitrarios que terminaban en las estadísticas
-del panel. **Si se agrega o renombra una carrera, hay que actualizar los dos
-repos a la vez** (primero el servidor, para que acepte el valor nuevo antes de
-que algún kiosko lo envíe)."""
+Es la única fuente: el panel y los kioscos lo piden a `GET /estudiantes/catalogo`
+(los kioscos lo guardan en su base local y lo vuelven a pedir cada hora). Una
+facultad que empieza con "Extensión " es una sede sin departamentos; el
+formulario del kiosko las muestra como sedes. Validarlo solo en el kiosko no
+alcanzaba: con la API key de una PC se podían mandar valores arbitrarios que
+terminaban en las estadísticas del panel.
+
+El cliente trae además una copia embebida (`core/catalogo.py`) que solo usa si
+nunca pudo descargar este catálogo. No hace falta mantenerla al día para que
+los kioscos vean una carrera nueva, pero conviene actualizarla de vez en
+cuando para las instalaciones nuevas sin red."""
 
 FACULTADES: dict[str, tuple[str, ...]] = {
     "Departamento de Ingeniería y Arquitectura": (
