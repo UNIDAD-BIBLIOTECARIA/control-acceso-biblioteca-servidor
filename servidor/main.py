@@ -24,6 +24,7 @@ ENABLE_METRICS = os.environ.get("ENABLE_METRICS", "").strip().lower() in ("1", "
 async def lifespan(_app: FastAPI):
     init_db()
     yield
+    db_connection.cerrar_pool()
 
 
 app = FastAPI(

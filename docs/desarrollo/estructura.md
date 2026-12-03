@@ -27,7 +27,7 @@ Dependencias (`servidor/requirements.txt`): `fastapi`, `uvicorn[standard]`, `pyd
 servidor/
 ├── main.py               # entry point: registra routers, CORS, monta el panel, /health
 ├── db/                    # acceso a datos (SQL crudo vía PyMySQL)
-│   ├── connection.py       # ConnectionWrapper: envuelve PyMySQL con API estilo sqlite3
+│   ├── connection.py       # ConnectionWrapper (API estilo sqlite3 sobre PyMySQL) y pool chico de conexiones (`conexion()`)
 │   ├── schema.py            # DDL de todas las tablas + migraciones versionadas
 │   ├── ESQUEMA.md            # diagrama ER y detalle de cada tabla (fuente de verdad: schema.py)
 │   ├── estudiantes.py, pcs.py, sesiones.py, estado.py, hardware.py, reportes.py, umbrales.py, admins.py
