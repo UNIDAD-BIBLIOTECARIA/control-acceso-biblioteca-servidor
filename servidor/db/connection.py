@@ -4,6 +4,7 @@ from contextlib import contextmanager
 import pymysql
 import pymysql.cursors
 from contrasenas_publicadas import es_contrasena_publicada
+from tiempo import MYSQL_TIME_ZONE
 
 
 def _require_env(name: str) -> str:
@@ -88,6 +89,10 @@ def get_connection(connect_timeout=None, read_timeout=None, write_timeout=None):
         connect_timeout=connect_timeout or DB_CONNECT_TIMEOUT,
         read_timeout=read_timeout or DB_READ_TIMEOUT,
         write_timeout=write_timeout or DB_WRITE_TIMEOUT,
+        # Zona de la sesión fija, sin depender del `time_zone` del servidor de
+        # MySQL: así `NOW()` está en el mismo reloj que `tiempo.ahora()` y los
+        # `hora_inicio` con desfase (`...-06:00`) se convierten a hora local.
+        init_command=f"SET time_zone = '{MYSQL_TIME_ZONE}'",
         **ssl_args,
     )
     return ConnectionWrapper(conn)

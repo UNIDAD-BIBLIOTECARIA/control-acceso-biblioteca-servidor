@@ -14,8 +14,9 @@ import argparse
 import random
 from collections.abc import Iterable
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import timedelta
 
+import tiempo
 from db.connection import conexion
 from db.schema import init_db
 
@@ -110,7 +111,7 @@ def build_students(count: int) -> list[Student]:
                 carrera=carrera,
                 facultad=facultad,
                 sexo=RNG.choice(SEXO_OPCIONES),
-                fecha_registro=(datetime.now() - timedelta(days=RNG.randint(1, 320))).date().isoformat(),
+                fecha_registro=(tiempo.ahora() - timedelta(days=RNG.randint(1, 320))).date().isoformat(),
             )
         )
     return students
@@ -118,7 +119,7 @@ def build_students(count: int) -> list[Student]:
 
 def build_session_rows(students: list[Student], count: int) -> list[dict[str, object]]:
     rows: list[dict[str, object]] = []
-    now = datetime.now()
+    now = tiempo.ahora()
     for index in range(count):
         student = RNG.choice(students)
         pc_id, pc_nombre, *_ = RNG.choice(PCS)
@@ -176,11 +177,11 @@ def seed_students(conn, students: Iterable[Student]) -> None:
 
 def seed_pcs(conn) -> None:
     for pc_id, nombre, *_ in PCS:
-        conn.execute("INSERT INTO pcs (pc_id, nombre, ultima_conexion, ip_reportada, ultimo_mantenimiento) VALUES (%s, %s, %s, %s, %s)", (pc_id, nombre, datetime.now().isoformat(sep=" ", timespec="seconds"), f"192.168.10.{RNG.randint(10, 80)}", (datetime.now() - timedelta(days=RNG.randint(10, 50))).isoformat(sep=" ", timespec="seconds")))
+        conn.execute("INSERT INTO pcs (pc_id, nombre, ultima_conexion, ip_reportada, ultimo_mantenimiento) VALUES (%s, %s, %s, %s, %s)", (pc_id, nombre, tiempo.ahora().isoformat(sep=" ", timespec="seconds"), f"192.168.10.{RNG.randint(10, 80)}", (tiempo.ahora() - timedelta(days=RNG.randint(10, 50))).isoformat(sep=" ", timespec="seconds")))
 
 
 def seed_hardware(conn) -> None:
-    now = datetime.now().isoformat(sep=" ", timespec="seconds")
+    now = tiempo.ahora().isoformat(sep=" ", timespec="seconds")
     for pc_id, _, mac, cpu, ram, storage, os_name, temp, smart_ok, hours in PCS:
         conn.execute(
             """
@@ -209,7 +210,7 @@ def seed_estado(conn, students: list[Student]) -> None:
     """Deja PCs en los tres estados que calcula listar_estados() (ver
     db/umbrales.py::UMBRAL_DISPONIBLE_MINUTOS): en_uso, disponible y
     no_disponible (heartbeat viejo, como si el cliente se hubiera caído)."""
-    now = datetime.now()
+    now = tiempo.ahora()
     active_pcs = {"PC-01", "PC-03", "PC-05"}
     offline_pcs = {"PC-04", "PC-08"}
     for index, (pc_id, pc_nombre, *_rest) in enumerate(PCS):

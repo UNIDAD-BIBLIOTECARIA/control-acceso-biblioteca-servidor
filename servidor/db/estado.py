@@ -1,4 +1,4 @@
-from datetime import datetime
+import tiempo
 
 from . import pcs as db_pcs
 from .connection import conexion
@@ -8,7 +8,7 @@ from .umbrales import UMBRAL_DISPONIBLE_MINUTOS
 
 def actualizar_estado(payload, ip=None):
     with conexion() as conn:
-        ahora = datetime.now().isoformat()
+        ahora = tiempo.ahora().isoformat()
 
         # El heartbeat llega cada ~30s haya o no sesión, a diferencia de /sync
         # (solo cuando hay sesiones cerradas que enviar): es lo que mantiene al
@@ -16,7 +16,7 @@ def actualizar_estado(payload, ip=None):
         db_pcs.upsert_conexion(conn, payload.pc_id, payload.pc_nombre, ahora, ip)
 
         if payload.carnet:
-            fecha_hoy = datetime.now().date().isoformat()
+            fecha_hoy = tiempo.hoy().isoformat()
             asegurar_desde_sesion(
                 conn, payload.carnet, payload.nombre, payload.carrera,
                 payload.facultad, payload.sexo,

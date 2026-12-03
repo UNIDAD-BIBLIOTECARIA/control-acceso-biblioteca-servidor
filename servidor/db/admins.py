@@ -1,12 +1,6 @@
-from datetime import UTC, datetime
+from tiempo import ahora_utc as _ahora_utc
 
 from .connection import conexion
-
-
-def _ahora_utc():
-    """UTC sin zona horaria: las columnas DATETIME de MySQL no guardan zona, y así los valores
-    quedan en el mismo reloj que el `iat` de los JWT sin depender de la zona del servidor."""
-    return datetime.now(UTC).replace(tzinfo=None)
 
 
 def obtener_hash(username):
