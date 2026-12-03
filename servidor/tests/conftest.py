@@ -12,7 +12,7 @@ SERVIDOR_DIR = Path(__file__).resolve().parents[1]
 if str(SERVIDOR_DIR) not in sys.path:
     sys.path.insert(0, str(SERVIDOR_DIR))
 
-# routers/auth.py exige SECRET_KEY al importarse (`_require_env`) y falla con
+# seguridad/tokens.py exige SECRET_KEY al importarse (`_require_env`) y falla con
 # RuntimeError si falta. Se fija acá, antes de que cualquier test importe el
 # módulo, para no depender de un .env real ni de variables de entorno puestas
 # a mano al correr pytest.
@@ -32,21 +32,21 @@ os.environ.setdefault("DB_PASSWORD", "clave-de-prueba-solo-para-tests")
 
 @pytest.fixture(autouse=True)
 def _limpiar_contadores_de_rate_limiting():
-    """`_intentos_fallidos`, `_lecturas_estudiante` y `_escrituras_kiosko` (ver
-    routers/auth.py) viven en dicts a nivel de módulo, no por-test — sin este
-    fixture, el orden en que corren los tests de rate limiting (y cualquier
-    otro test que dispare login/limitar_*) contaminaría los contadores de los
-    demás. Se aplica a toda la suite (autouse) aunque hoy solo lo necesiten
-    test_rate_limiting.py y test_endpoints.py, para que un test nuevo en otro
-    archivo no vuelva a abrir este mismo problema."""
+    """`intentos_login` (routers/auth.py), `lecturas_estudiante` y
+    `escrituras_kiosko` (deps.py) son instancias a nivel de módulo, no por-test —
+    sin este fixture, el orden en que corren los tests de rate limiting (y
+    cualquier otro test que dispare login/limitar_*) contaminaría los contadores
+    de los demás. Se aplica a toda la suite (autouse) aunque hoy solo lo
+    necesiten test_rate_limiting.py y test_endpoints.py, para que un test nuevo
+    en otro archivo no vuelva a abrir este mismo problema."""
+    import deps
     from routers import auth
-    auth._intentos_fallidos.clear()
-    auth._lecturas_estudiante.clear()
-    auth._escrituras_kiosko.clear()
+    ventanas = (auth.intentos_login, deps.lecturas_estudiante, deps.escrituras_kiosko)
+    for v in ventanas:
+        v.reiniciar()
     yield
-    auth._intentos_fallidos.clear()
-    auth._lecturas_estudiante.clear()
-    auth._escrituras_kiosko.clear()
+    for v in ventanas:
+        v.reiniciar()
 
 
 @pytest.fixture(autouse=True)

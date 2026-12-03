@@ -8,7 +8,7 @@ from tiempo import MYSQL_TIME_ZONE
 
 
 def _require_env(name: str) -> str:
-    """Mismo criterio que `routers/auth.py` para `SECRET_KEY`: si falta la variable, el proceso
+    """Mismo criterio que `seguridad/tokens.py` para `SECRET_KEY`: si falta la variable, el proceso
     debe fallar de forma ruidosa al arrancar en vez de conectar con una credencial adivinable."""
     value = os.environ.get(name, "")
     if not value:

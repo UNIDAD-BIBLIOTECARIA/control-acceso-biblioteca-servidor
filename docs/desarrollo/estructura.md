@@ -32,7 +32,11 @@ servidor/
 │   ├── ESQUEMA.md            # diagrama ER y detalle de cada tabla (fuente de verdad: schema.py)
 │   ├── estudiantes.py, pcs.py, sesiones.py, estado.py, hardware.py, reportes.py, umbrales.py, admins.py
 ├── models/                # esquemas Pydantic de entrada/salida (catalogo.py: facultades y carreras válidas)
-├── routers/               # endpoints FastAPI, uno por dominio
+├── routers/               # endpoints FastAPI, uno por dominio (auth.py: solo login/logout/me/password)
+├── seguridad/             # passwords.py (PBKDF2, política, API keys de PC), tokens.py (JWT, cookies, CSRF)
+├── deps.py                # dependencias FastAPI: require_auth, require_kiosk_or_admin, verificar_pc_id, límites de kiosko
+├── rate_limit.py          # client_ip y VentanaDeslizante (rate limiting en memoria)
+├── tiempo.py              # hora de El Salvador / UTC, única fuente de la hora del servidor
 ├── panel/                 # SPA estática (HTML/CSS/JS) servida en /panel y /
 ├── scripts/               # backup/restore de MySQL, CA interna y certificados TLS
 ├── tests/                 # pytest (sin MySQL real: la capa db se reemplaza por dobles)
@@ -116,9 +120,9 @@ Estas horas son `horas_uso_acumuladas` (tiempo real de encendido, reportado por 
 
 Ver checklist operativo en [`despliegue.md`](./despliegue.md#checklist-de-seguridad-antes-de-producción). Puntos relevantes para quien toca código:
 
-- `require_auth` (JWT, `routers/auth.py`) aplicado a nivel de router en `pcs.py`, `reportes.py`; solo a `GET` en `estado.py`; a `GET /estudiantes`, `GET /estudiantes/catalogo` y `DELETE /estudiantes/{carnet}`. Acepta el JWT por `Authorization: Bearer` o por la cookie `access_token`; vía cookie, en métodos que cambian estado exige además `X-CSRF-Token` == claim `csrf` del JWT (`_verificar_csrf`, patrón doble-submit).
-- `require_kiosk_or_admin` (`routers/auth.py`) acepta JWT de admin **o** `X-Kiosk-Key` + `X-PC-Id` validados contra el hash guardado en `pcs.api_key_hash` para ese `pc_id` (`hash_api_key`); solo si esa PC no tiene key propia cae como respaldo a la `KIOSK_API_KEY` compartida del `.env` (logueando advertencia), y el actor resultante conserva el `pc_id` para que `verificar_pc_id` siga aplicando; una PC con key propia rechaza la clave compartida con 401. Usado en `POST/GET/PUT /estudiantes`, `POST /sync`, `POST /estado` y `POST /pcs/{pc_id}/hardware`. La key de cada PC se genera/rota/revoca solo-admin en `routers/pcs.py` (`POST`/`DELETE /pcs/{pc_id}/api-key`).
-- `TRUSTED_PROXIES` (`routers/auth.py`) acota en qué IPs se confía el header `X-Forwarded-For` para el rate limiting de `/auth/login` (se toma la IP más a la derecha que no sea un proxy de confianza, nunca la primera, que la controla el cliente); vacío por defecto (siempre usa la IP de la conexión TCP directa). Las entradas de `_intentos_fallidos` se purgan solas cuando expiran y no vuelven a fallar.
+- `require_auth` (JWT, `deps.py`) aplicado a nivel de router en `pcs.py`, `reportes.py`; solo a `GET` en `estado.py`; a `GET /estudiantes`, `GET /estudiantes/catalogo` y `DELETE /estudiantes/{carnet}`. Acepta el JWT por `Authorization: Bearer` o por la cookie `access_token`; vía cookie, en métodos que cambian estado exige además `X-CSRF-Token` == claim `csrf` del JWT (`verificar_csrf` en `seguridad/tokens.py`, patrón doble-submit).
+- `require_kiosk_or_admin` (`deps.py`) acepta JWT de admin **o** `X-Kiosk-Key` + `X-PC-Id` validados contra el hash guardado en `pcs.api_key_hash` para ese `pc_id` (`hash_api_key`); solo si esa PC no tiene key propia cae como respaldo a la `KIOSK_API_KEY` compartida del `.env` (logueando advertencia), y el actor resultante conserva el `pc_id` para que `verificar_pc_id` siga aplicando; una PC con key propia rechaza la clave compartida con 401. Usado en `POST/GET/PUT /estudiantes`, `POST /sync`, `POST /estado` y `POST /pcs/{pc_id}/hardware`. La key de cada PC se genera/rota/revoca solo-admin en `routers/pcs.py` (`POST`/`DELETE /pcs/{pc_id}/api-key`).
+- `TRUSTED_PROXIES` (`rate_limit.py`) acota en qué IPs se confía el header `X-Forwarded-For` para el rate limiting de `/auth/login` (se toma la IP más a la derecha que no sea un proxy de confianza, nunca la primera, que la controla el cliente); vacío por defecto (siempre usa la IP de la conexión TCP directa). Los tres límites (intentos de login por IP, lecturas y escrituras de kiosko por `pc_id`) son instancias de `VentanaDeslizante` (`rate_limit.py`); las claves sin actividad reciente ni bloqueo vigente se purgan solas.
 - Credenciales de admin viven en la tabla `admins` (no en `.env`); `ADMIN_USER`/`ADMIN_PASS_HASH` solo siembran el primer admin si la tabla está vacía (`db/schema.py::_sembrar_admin_inicial`).
 - `db/connection.py::ConnectionWrapper` envuelve PyMySQL con API estilo `sqlite3` (`.execute()`, `.executescript()`) para que el resto del código luzca uniforme. `executescript()` divide el SQL ingenuamente por `;` — suficiente para el DDL actual, no soportaría sentencias con `;` embebido.
 - `sesiones.id` es generado y enviado por el cliente kiosko (no autoincremental), consistente con el patrón offline-first.

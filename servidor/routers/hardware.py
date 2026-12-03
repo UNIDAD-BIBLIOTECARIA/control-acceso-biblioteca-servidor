@@ -1,8 +1,7 @@
 from db import hardware as db_hardware
+from deps import PcId, limitar_escrituras_kiosko, verificar_pc_id
 from fastapi import APIRouter, Depends
 from models import HardwarePayload
-
-from routers.auth import PcId, limitar_escrituras_kiosko, verificar_pc_id
 
 router = APIRouter(prefix="/pcs", tags=["hardware"])
 

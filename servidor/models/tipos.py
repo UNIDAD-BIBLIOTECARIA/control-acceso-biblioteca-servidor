@@ -14,6 +14,6 @@ SexoValido = Literal[*SEXOS_VALIDOS]
 # igual en todos los puntos donde el servidor lo recibe (payloads de
 # estado/sync/hardware, header `X-PC-Id`, path `/pcs/{pc_id}/...`): sin este
 # patrón, un `pc_id` con saltos de línea u otros caracteres de control llegaba
-# intacto hasta los logs (`routers/pcs.py`, `routers/auth.py`, `routers/
+# intacto hasta los logs (`routers/pcs.py`, `deps.py`, `routers/
 # estudiantes.py`), donde alguien podía usarlo para forjar líneas de log falsas.
 PC_ID_PATTERN = r"^[A-Za-z0-9_-]{1,100}$"

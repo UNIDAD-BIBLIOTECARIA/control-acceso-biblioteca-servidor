@@ -3,7 +3,7 @@ sí — no lleva el prefijo `test_`, así que pytest no lo colecciona).
 
 `make_request` construye un `Request` real de Starlette a partir de un scope
 ASGI mínimo, sin necesidad de un TestClient ni una app completa. Sirve para
-las funciones de `routers/auth.py` que reciben un `Request` (`_client_ip`,
+las funciones que reciben un `Request` (`rate_limit.client_ip`, `routers.auth.login`,
 `limitar_lecturas_estudiante`, `limitar_escrituras_kiosko`,
 `require_kiosk_or_admin`) y a las que los tests llaman directamente."""
 

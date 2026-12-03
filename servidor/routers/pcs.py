@@ -1,9 +1,9 @@
 import logging
 
 from db import pcs as db_pcs
+from deps import PcId, require_auth
 from fastapi import APIRouter, Depends, HTTPException, Request
-
-from routers.auth import PcId, generar_api_key, hash_api_key, require_auth
+from seguridad.passwords import generar_api_key, hash_api_key
 
 router = APIRouter(prefix="/pcs", tags=["pcs"], dependencies=[Depends(require_auth)])
 log = logging.getLogger("uvicorn.error")

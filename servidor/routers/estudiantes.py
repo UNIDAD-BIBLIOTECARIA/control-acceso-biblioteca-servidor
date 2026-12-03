@@ -2,16 +2,15 @@ import logging
 
 from db import estado as db_estado
 from db import estudiantes as db_estudiantes
-from fastapi import APIRouter, Depends, HTTPException, Request
-from models import Estudiante
-from models.catalogo import FACULTADES
-from seudonimo import seudonimo
-
-from routers.auth import (
+from deps import (
     limitar_escrituras_kiosko,
     limitar_lecturas_estudiante,
     require_auth,
 )
+from fastapi import APIRouter, Depends, HTTPException, Request
+from models import Estudiante
+from models.catalogo import FACULTADES
+from seudonimo import seudonimo
 
 router = APIRouter(prefix="/estudiantes", tags=["estudiantes"])
 log = logging.getLogger("uvicorn.error")

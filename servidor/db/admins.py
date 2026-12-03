@@ -11,7 +11,7 @@ def obtener_hash(username):
 
 def obtener_actualizado(username):
     """Fecha (UTC, ver `actualizar_password`) del último cambio de contraseña de `username`,
-    o None si el usuario no existe. La usa `routers/auth.py::verify_token` para rechazar
+    o None si el usuario no existe. La usa `seguridad/tokens.py::verify_token` para rechazar
     JWTs de admin emitidos antes de ese cambio, aunque todavía no hayan expirado."""
     with conexion() as conn:
         row = conn.execute("SELECT actualizado FROM admins WHERE username = %s", (username,)).fetchone()
@@ -21,7 +21,7 @@ def obtener_actualizado(username):
 def actualizar_password(username, nuevo_hash):
     """`actualizado` se fija en UTC calculado acá en Python, no con el `NOW()` de MySQL: así
     queda en el mismo reloj que el `iat` de los JWT (también UTC, ver
-    `routers/auth.py::create_token`) y la comparación en `verify_token` no depende de qué
+    `seguridad/tokens.py::create_token`) y la comparación en `verify_token` no depende de qué
     zona horaria tenga configurada el servidor de MySQL."""
     with conexion() as conn:
         conn.execute(

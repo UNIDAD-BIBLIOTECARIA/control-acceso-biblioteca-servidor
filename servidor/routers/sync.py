@@ -1,8 +1,7 @@
 from db import sesiones as db_sesiones
+from deps import cobrar_escrituras_kiosko, limitar_escrituras_kiosko, verificar_pc_id
 from fastapi import APIRouter, Depends, HTTPException, Request
 from models import SyncPayload
-
-from routers.auth import cobrar_escrituras_kiosko, limitar_escrituras_kiosko, verificar_pc_id
 
 router = APIRouter(prefix="/sync", tags=["sync"])
 

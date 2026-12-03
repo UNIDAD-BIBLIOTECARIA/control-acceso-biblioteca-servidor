@@ -10,6 +10,7 @@ from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from observabilidad import MetricsMiddleware, metrics_payload
 from routers import auth, estado, estudiantes, hardware, pcs, reportes, sync
+from seguridad import tokens
 from starlette.middleware.base import BaseHTTPMiddleware
 
 log = logging.getLogger(__name__)
@@ -72,7 +73,7 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
     HSTS solo se envía si el panel se sirve por HTTPS, sea porque el
     propio proceso tiene TLS habilitado (`TLS_CERT_PATH`/`TLS_KEY_PATH`)
     o porque lo termina un proxy delante (`BEHIND_HTTPS_PROXY`) — ver
-    `auth.HTTPS_ACTIVO`. Anunciarlo sirviendo HTTP plano sería una
+    `tokens.HTTPS_ACTIVO`. Anunciarlo sirviendo HTTP plano sería una
     promesa falsa al navegador.
     """
 
@@ -101,7 +102,7 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
         response.headers["Referrer-Policy"] = "no-referrer"
         response.headers["Content-Security-Policy"] = self._CSP
         response.headers["Permissions-Policy"] = self._PERMISSIONS_POLICY
-        if auth.HTTPS_ACTIVO:
+        if tokens.HTTPS_ACTIVO:
             response.headers["Strict-Transport-Security"] = "max-age=63072000; includeSubDomains"
         return response
 

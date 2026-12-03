@@ -4,7 +4,7 @@ const API = {
     // `access_token` HttpOnly (ilegible desde JS, así un XSS futuro en el panel no podría
     // robarla) que el navegador adjunta solo en cada request de este mismo origen.
     // `csrf_token` sí es legible: es el lado "doble-submit" de la protección CSRF que exige
-    // el servidor en escrituras (ver `_verificar_csrf` en `routers/auth.py`).
+    // el servidor en escrituras (ver `verificar_csrf` en `seguridad/tokens.py`).
     getCsrfToken() {
         const match = document.cookie.match(/(?:^|; )csrf_token=([^;]*)/);
         return match ? decodeURIComponent(match[1]) : null;

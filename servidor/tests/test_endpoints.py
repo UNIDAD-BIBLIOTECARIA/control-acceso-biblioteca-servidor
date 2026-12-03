@@ -14,6 +14,7 @@ MySQL a esta suite."""
 
 from datetime import datetime
 
+import deps
 import main
 import pytest
 from db import admins as db_admins
@@ -23,10 +24,11 @@ from db import hardware as db_hardware
 from db import pcs as db_pcs
 from db import sesiones as db_sesiones
 from fastapi.testclient import TestClient
-from routers import auth as auth_module
+from routers import auth
+from seguridad import passwords, tokens
 
 ADMIN_PASSWORD = "clave-correcta-del-admin"
-ADMIN_HASH = auth_module.generar_hash(ADMIN_PASSWORD)
+ADMIN_HASH = passwords.generar_hash(ADMIN_PASSWORD)
 
 
 @pytest.fixture
@@ -39,7 +41,7 @@ def client(monkeypatch):
 def admin_sin_revocacion(monkeypatch):
     """`obtener_actualizado` con una fecha bien vieja: ningún token emitido en
     el test queda revocado por un cambio de password posterior (ver
-    `_token_revocado` en routers/auth.py)."""
+    `_token_revocado` en seguridad/tokens.py)."""
     monkeypatch.setattr(db_admins, "obtener_actualizado", lambda username: datetime(2000, 1, 1))
 
 
@@ -66,7 +68,7 @@ def test_respuestas_incluyen_cabeceras_de_seguridad(client):
 
 def test_hsts_se_envia_si_el_https_lo_termina_un_proxy(client, monkeypatch):
     # BEHIND_HTTPS_PROXY: el TLS lo termina un túnel delante y a uvicorn le llega HTTP.
-    monkeypatch.setattr(auth_module, "HTTPS_ACTIVO", True)
+    monkeypatch.setattr(tokens, "HTTPS_ACTIVO", True)
     r = client.get("/health")
     assert "max-age=" in r.headers["Strict-Transport-Security"]
 
@@ -119,7 +121,7 @@ def test_login_exitoso_devuelve_token_y_cookies_httponly_con_samesite(client, mo
 
 def test_login_detras_de_proxy_https_marca_las_cookies_como_secure(client, monkeypatch):
     monkeypatch.setattr(db_admins, "obtener_hash", lambda username: ADMIN_HASH)
-    monkeypatch.setattr(auth_module, "HTTPS_ACTIVO", True)
+    monkeypatch.setattr(tokens, "HTTPS_ACTIVO", True)
     r = _login(client)
     assert r.status_code == 200
 
@@ -137,7 +139,7 @@ def test_login_con_password_incorrecta_devuelve_401(client, monkeypatch):
 
 def test_login_bloquea_tras_max_intentos_fallidos_via_http(client, monkeypatch):
     monkeypatch.setattr(db_admins, "obtener_hash", lambda username: ADMIN_HASH)
-    for _ in range(auth_module.LOGIN_MAX_INTENTOS):
+    for _ in range(auth.LOGIN_MAX_INTENTOS):
         assert _login(client, password="incorrecta").status_code == 401
     r = _login(client, password=ADMIN_PASSWORD)  # ya ni una contraseña correcta la salva
     assert r.status_code == 429
@@ -149,7 +151,7 @@ def test_me_sin_token_devuelve_401(client):
 
 
 def test_me_con_bearer_token_devuelve_username(client, admin_sin_revocacion):
-    token = auth_module.create_token({"sub": "admin", "role": "admin", "csrf": "x"})
+    token = tokens.create_token({"sub": "admin", "role": "admin", "csrf": "x"})
     r = client.get("/auth/me", headers={"Authorization": f"Bearer {token}"})
     assert r.status_code == 200
     assert r.json()["username"] == "admin"
@@ -183,7 +185,7 @@ def test_logout_revoca_el_token_aunque_se_reuse_por_bearer(client, monkeypatch, 
 
 
 def test_logout_por_bearer_revoca_ese_token(client, admin_sin_revocacion, tokens_revocados):
-    token = auth_module.create_token({"sub": "admin", "role": "admin", "csrf": "x"})
+    token = tokens.create_token({"sub": "admin", "role": "admin", "csrf": "x"})
     headers = {"Authorization": f"Bearer {token}"}
     assert client.post("/auth/logout", headers=headers).status_code == 200
     assert len(tokens_revocados) == 1
@@ -191,8 +193,8 @@ def test_logout_por_bearer_revoca_ese_token(client, admin_sin_revocacion, tokens
 
 
 def test_logout_no_revoca_las_otras_sesiones_del_mismo_admin(client, admin_sin_revocacion):
-    otra = auth_module.create_token({"sub": "admin", "role": "admin", "csrf": "x"})
-    actual = auth_module.create_token({"sub": "admin", "role": "admin", "csrf": "x"})
+    otra = tokens.create_token({"sub": "admin", "role": "admin", "csrf": "x"})
+    actual = tokens.create_token({"sub": "admin", "role": "admin", "csrf": "x"})
     client.post("/auth/logout", headers={"Authorization": f"Bearer {actual}"})
     r = client.get("/auth/me", headers={"Authorization": f"Bearer {otra}"})
     assert r.status_code == 200
@@ -230,7 +232,7 @@ def test_cambiar_password_por_cookie_con_csrf_header_correcto_funciona(client, m
 def test_cambiar_password_por_bearer_no_exige_csrf(client, monkeypatch, admin_sin_revocacion):
     monkeypatch.setattr(db_admins, "obtener_hash", lambda username: ADMIN_HASH)
     monkeypatch.setattr(db_admins, "actualizar_password", lambda username, nuevo_hash: None)
-    token = auth_module.create_token({"sub": "admin", "role": "admin", "csrf": "irrelevante-por-bearer"})
+    token = tokens.create_token({"sub": "admin", "role": "admin", "csrf": "irrelevante-por-bearer"})
     r = client.put(
         "/auth/password",
         json={"password_actual": ADMIN_PASSWORD, "password_nueva": "otra-clave-larga"},
@@ -243,7 +245,7 @@ def test_cambiar_password_rechaza_contrasena_publicada_en_el_repo(client, monkey
     monkeypatch.setattr(db_admins, "obtener_hash", lambda username: ADMIN_HASH)
     actualizadas = []
     monkeypatch.setattr(db_admins, "actualizar_password", lambda username, nuevo_hash: actualizadas.append(username))
-    token = auth_module.create_token({"sub": "admin", "role": "admin", "csrf": "irrelevante-por-bearer"})
+    token = tokens.create_token({"sub": "admin", "role": "admin", "csrf": "irrelevante-por-bearer"})
     r = client.put(
         "/auth/password",
         json={"password_actual": ADMIN_PASSWORD, "password_nueva": "biblioteca2026"},
@@ -261,7 +263,7 @@ def test_sync_sin_credencial_da_401(client):
 
 
 def test_sync_con_api_key_de_otra_pc_da_403(client, monkeypatch):
-    monkeypatch.setattr(auth_module.db_pcs, "obtener_api_key_hash", lambda pc_id: auth_module.hash_api_key("clave-pc01"))
+    monkeypatch.setattr(db_pcs, "obtener_api_key_hash", lambda pc_id: passwords.hash_api_key("clave-pc01"))
     r = client.post(
         "/sync",
         json={"pc_id": "PC-02", "sesiones": []},  # reporta datos de OTRA pc
@@ -271,7 +273,7 @@ def test_sync_con_api_key_de_otra_pc_da_403(client, monkeypatch):
 
 
 def test_sync_con_api_key_propia_funciona(client, monkeypatch):
-    monkeypatch.setattr(auth_module.db_pcs, "obtener_api_key_hash", lambda pc_id: auth_module.hash_api_key("clave-pc01"))
+    monkeypatch.setattr(db_pcs, "obtener_api_key_hash", lambda pc_id: passwords.hash_api_key("clave-pc01"))
     monkeypatch.setattr(db_sesiones, "registrar_sync", lambda payload, ip: {"ok": True, "insertados": 0})
     r = client.post(
         "/sync",
@@ -283,7 +285,7 @@ def test_sync_con_api_key_propia_funciona(client, monkeypatch):
 
 
 def test_sync_con_sesion_de_otra_pc_da_422(client, monkeypatch):
-    monkeypatch.setattr(auth_module.db_pcs, "obtener_api_key_hash", lambda pc_id: auth_module.hash_api_key("clave-pc01"))
+    monkeypatch.setattr(db_pcs, "obtener_api_key_hash", lambda pc_id: passwords.hash_api_key("clave-pc01"))
 
     def _no_deberia_llamarse(payload, ip):
         raise AssertionError("registrar_sync no debe ejecutarse si hay sesiones de otra PC")
@@ -304,10 +306,10 @@ def test_sync_con_sesion_de_otra_pc_da_422(client, monkeypatch):
 def test_sync_cobra_cada_estudiante_creado_en_el_rate_limit(client, monkeypatch):
     # Un solo /sync puede dar de alta muchos estudiantes: cada alta tiene que
     # contar contra KIOSKO_MAX_ESCRITURAS_MIN, no solo el request.
-    monkeypatch.setattr(auth_module.db_pcs, "obtener_api_key_hash", lambda pc_id: auth_module.hash_api_key("clave-pc01"))
+    monkeypatch.setattr(db_pcs, "obtener_api_key_hash", lambda pc_id: passwords.hash_api_key("clave-pc01"))
     monkeypatch.setattr(
         db_sesiones, "registrar_sync",
-        lambda payload, ip: {"insertados": 0, "estudiantes_creados": auth_module.KIOSKO_MAX_ESCRITURAS_MIN},
+        lambda payload, ip: {"insertados": 0, "estudiantes_creados": deps.KIOSKO_MAX_ESCRITURAS_MIN},
     )
     headers = {"X-Kiosk-Key": "clave-pc01", "X-PC-Id": "PC-01"}
     r = client.post("/sync", json={"pc_id": "PC-01", "sesiones": []}, headers=headers)
@@ -368,7 +370,7 @@ def test_registrar_sync_no_sobrescribe_estudiantes_existentes(monkeypatch):
 # --- POST /estado: mismas reglas de autorización que /sync ---------------
 
 def test_estado_con_api_key_de_otra_pc_da_403(client, monkeypatch):
-    monkeypatch.setattr(auth_module.db_pcs, "obtener_api_key_hash", lambda pc_id: auth_module.hash_api_key("clave-pc01"))
+    monkeypatch.setattr(db_pcs, "obtener_api_key_hash", lambda pc_id: passwords.hash_api_key("clave-pc01"))
     r = client.post(
         "/estado",
         json={"pc_id": "PC-02", "sesion_activa": False},
@@ -378,7 +380,7 @@ def test_estado_con_api_key_de_otra_pc_da_403(client, monkeypatch):
 
 
 def test_estado_con_api_key_propia_funciona(client, monkeypatch):
-    monkeypatch.setattr(auth_module.db_pcs, "obtener_api_key_hash", lambda pc_id: auth_module.hash_api_key("clave-pc01"))
+    monkeypatch.setattr(db_pcs, "obtener_api_key_hash", lambda pc_id: passwords.hash_api_key("clave-pc01"))
     monkeypatch.setattr(db_estado, "actualizar_estado", lambda payload, ip=None: "2026-01-01T00:00:00")
     r = client.post(
         "/estado",
@@ -402,7 +404,7 @@ ESTUDIANTE_EDITADO = {"carnet": "AB00001", "nombre": "Nombre Nuevo"}
 def sesion_activa_en_pc01(monkeypatch):
     """PC-01 con key propia y el carnet AB00001 con sesión abierta en ella.
     Guarda en `actualizados` los carnets que llegaron a escribirse."""
-    monkeypatch.setattr(auth_module.db_pcs, "obtener_api_key_hash", lambda pc_id: auth_module.hash_api_key("clave-pc01"))
+    monkeypatch.setattr(db_pcs, "obtener_api_key_hash", lambda pc_id: passwords.hash_api_key("clave-pc01"))
     monkeypatch.setattr(
         db_estado, "carnet_activo_en_pc", lambda pc_id, carnet: (pc_id, carnet) == ("PC-01", "AB00001"),
     )
@@ -431,7 +433,7 @@ def test_put_estudiante_desde_kiosko_sin_sesion_activa_da_403(client, sesion_act
 
 def test_put_estudiante_con_sesion_activa_en_otra_pc_da_403(client, sesion_activa_en_pc01, monkeypatch):
     # AB00001 tiene sesión en PC-01, no en PC-02: la key de PC-02 no puede editarlo.
-    monkeypatch.setattr(auth_module.db_pcs, "obtener_api_key_hash", lambda pc_id: auth_module.hash_api_key(f"clave-{pc_id.lower().replace('-', '')}"))
+    monkeypatch.setattr(db_pcs, "obtener_api_key_hash", lambda pc_id: passwords.hash_api_key(f"clave-{pc_id.lower().replace('-', '')}"))
     r = client.put(
         "/estudiantes/AB00001", json=ESTUDIANTE_EDITADO,
         headers={"X-Kiosk-Key": "clave-pc02", "X-PC-Id": "PC-02"},
@@ -441,7 +443,7 @@ def test_put_estudiante_con_sesion_activa_en_otra_pc_da_403(client, sesion_activ
 
 
 def test_put_estudiante_como_admin_no_requiere_sesion_activa(client, sesion_activa_en_pc01, admin_sin_revocacion):
-    token = auth_module.create_token({"sub": "admin", "role": "admin", "csrf": "x"})
+    token = tokens.create_token({"sub": "admin", "role": "admin", "csrf": "x"})
     r = client.put(
         "/estudiantes/AB00002", json={**ESTUDIANTE_EDITADO, "carnet": "AB00002"},
         headers={"Authorization": f"Bearer {token}"},
@@ -465,7 +467,7 @@ def test_put_estudiante_como_admin_no_requiere_sesion_activa(client, sesion_acti
     ],
 )
 def test_reportar_hardware_calcula_estado_mantenimiento_real(client, monkeypatch, horas, estado_esperado):
-    monkeypatch.setattr(auth_module.db_pcs, "obtener_api_key_hash", lambda pc_id: auth_module.hash_api_key("clave-pc01"))
+    monkeypatch.setattr(db_pcs, "obtener_api_key_hash", lambda pc_id: passwords.hash_api_key("clave-pc01"))
     monkeypatch.setattr(db_hardware, "upsert_lectura", lambda pc_id, payload: None)
     monkeypatch.setattr(db_hardware, "obtener_ultimo_mantenimiento", lambda pc_id: None)
     r = client.post(
@@ -478,7 +480,7 @@ def test_reportar_hardware_calcula_estado_mantenimiento_real(client, monkeypatch
 
 
 def test_reportar_hardware_de_otra_pc_da_403(client, monkeypatch):
-    monkeypatch.setattr(auth_module.db_pcs, "obtener_api_key_hash", lambda pc_id: auth_module.hash_api_key("clave-pc01"))
+    monkeypatch.setattr(db_pcs, "obtener_api_key_hash", lambda pc_id: passwords.hash_api_key("clave-pc01"))
     r = client.post(
         "/pcs/PC-02/hardware",
         json={"horas_uso_acumuladas": 10},
@@ -495,7 +497,7 @@ def test_listar_pcs_sin_token_da_401(client):
 
 def test_listar_pcs_con_token_admin_devuelve_lo_que_da_la_capa_db(client, monkeypatch, admin_sin_revocacion):
     monkeypatch.setattr(db_pcs, "listar_mantenimiento", lambda: [{"pc_id": "PC-01"}])
-    token = auth_module.create_token({"sub": "admin", "role": "admin", "csrf": "x"})
+    token = tokens.create_token({"sub": "admin", "role": "admin", "csrf": "x"})
     r = client.get("/pcs", headers={"Authorization": f"Bearer {token}"})
     assert r.status_code == 200
     assert r.json() == [{"pc_id": "PC-01"}]
@@ -503,7 +505,7 @@ def test_listar_pcs_con_token_admin_devuelve_lo_que_da_la_capa_db(client, monkey
 
 def test_registrar_mantenimiento_pc_inexistente_da_404(client, monkeypatch, admin_sin_revocacion):
     monkeypatch.setattr(db_pcs, "registrar_mantenimiento", lambda pc_id: False)
-    token = auth_module.create_token({"sub": "admin", "role": "admin", "csrf": "x"})
+    token = tokens.create_token({"sub": "admin", "role": "admin", "csrf": "x"})
     r = client.post("/pcs/PC-99/mantenimiento", headers={"Authorization": f"Bearer {token}"})
     assert r.status_code == 404
 
@@ -511,7 +513,7 @@ def test_registrar_mantenimiento_pc_inexistente_da_404(client, monkeypatch, admi
 def test_generar_api_key_pc_devuelve_la_key_en_texto_plano_una_vez(client, monkeypatch, admin_sin_revocacion):
     monkeypatch.setattr(db_pcs, "obtener_api_key_hash", lambda pc_id: None)
     monkeypatch.setattr(db_pcs, "fijar_api_key", lambda pc_id, hash_: None)
-    token = auth_module.create_token({"sub": "admin", "role": "admin", "csrf": "x"})
+    token = tokens.create_token({"sub": "admin", "role": "admin", "csrf": "x"})
     r = client.post("/pcs/PC-01/api-key", headers={"Authorization": f"Bearer {token}"})
     assert r.status_code == 200
     assert r.json()["pc_id"] == "PC-01"
@@ -520,7 +522,7 @@ def test_generar_api_key_pc_devuelve_la_key_en_texto_plano_una_vez(client, monke
 
 def test_revocar_api_key_pc_inexistente_da_404(client, monkeypatch, admin_sin_revocacion):
     monkeypatch.setattr(db_pcs, "revocar_api_key", lambda pc_id: False)
-    token = auth_module.create_token({"sub": "admin", "role": "admin", "csrf": "x"})
+    token = tokens.create_token({"sub": "admin", "role": "admin", "csrf": "x"})
     r = client.delete("/pcs/PC-99/api-key", headers={"Authorization": f"Bearer {token}"})
     assert r.status_code == 404
 
@@ -530,7 +532,7 @@ def test_revocar_api_key_pc_inexistente_da_404(client, monkeypatch, admin_sin_re
 def test_alta_de_estudiante_con_carrera_fuera_del_catalogo_da_422(client, admin_sin_revocacion, monkeypatch):
     creados = []
     monkeypatch.setattr(db_estudiantes, "crear", lambda est: creados.append(est))
-    token = auth_module.create_token({"sub": "admin", "role": "admin", "csrf": "x"})
+    token = tokens.create_token({"sub": "admin", "role": "admin", "csrf": "x"})
     r = client.post(
         "/estudiantes",
         json={"carnet": "AB12345", "nombre": "X", "carrera": "Carrera inventada",
@@ -543,7 +545,7 @@ def test_alta_de_estudiante_con_carrera_fuera_del_catalogo_da_422(client, admin_
 
 def test_catalogo_requiere_admin_y_lista_las_facultades(client, admin_sin_revocacion):
     assert client.get("/estudiantes/catalogo").status_code == 401
-    token = auth_module.create_token({"sub": "admin", "role": "admin", "csrf": "x"})
+    token = tokens.create_token({"sub": "admin", "role": "admin", "csrf": "x"})
     r = client.get("/estudiantes/catalogo", headers={"Authorization": f"Bearer {token}"})
     assert r.status_code == 200
     assert "Ingeniería en Sistemas Informáticos" in r.json()["Departamento de Ingeniería y Arquitectura"]

@@ -2,7 +2,7 @@ from pydantic import BaseModel, Field
 
 
 # Topes de longitud para no hashear con PBKDF2 cadenas arbitrariamente largas. El de
-# `password_nueva` lo valida `validar_password_nueva` (routers/auth.py) con un mensaje propio;
+# `password_nueva` lo valida `validar_password_nueva` (seguridad/passwords.py) con un mensaje propio;
 # acá solo se acota el tamaño de lo que llega.
 class LoginRequest(BaseModel):
     username: str = Field(max_length=100)
