@@ -1,7 +1,8 @@
 import re
-from datetime import UTC, datetime
 
 import pymysql
+import tiempo
+from pymysql.constants import ER
 
 from .connection import conexion
 
@@ -34,16 +35,20 @@ def _normalizar_fecha_nacimiento(valor):
 
 
 def crear(est):
+    """Inserta directamente y deja que la clave primaria detecte el duplicado: comprobar antes
+    con un SELECT dejaba una ventana en la que dos altas simultáneas del mismo carnet pasaban
+    la comprobación y la segunda terminaba en un 500 en vez de un 409."""
+    fecha_reg = est.fecha_registro or tiempo.hoy().isoformat()
     with conexion() as conn:
-        existe = conn.execute("SELECT carnet FROM estudiantes WHERE carnet = %s", (est.carnet,)).fetchone()
-        if existe:
-            raise CarnetYaRegistrado()
-
-        fecha_reg = est.fecha_registro or datetime.now(UTC).date().isoformat()
-        conn.execute("""
-            INSERT INTO estudiantes (carnet, nombre, fecha_nacimiento, carrera, facultad, sexo, fecha_registro)
-            VALUES (%s, %s, %s, %s, %s, %s, %s)
-        """, (est.carnet, est.nombre, _normalizar_fecha_nacimiento(est.fecha_nacimiento), est.carrera, est.facultad, est.sexo, fecha_reg))
+        try:
+            conn.execute("""
+                INSERT INTO estudiantes (carnet, nombre, fecha_nacimiento, carrera, facultad, sexo, fecha_registro)
+                VALUES (%s, %s, %s, %s, %s, %s, %s)
+            """, (est.carnet, est.nombre, _normalizar_fecha_nacimiento(est.fecha_nacimiento), est.carrera, est.facultad, est.sexo, fecha_reg))
+        except pymysql.err.IntegrityError as e:
+            if e.args and e.args[0] == ER.DUP_ENTRY:
+                raise CarnetYaRegistrado() from None
+            raise
         conn.commit()
 
 
@@ -63,27 +68,30 @@ def obtener(carnet):
 
 def actualizar(carnet, est):
     with conexion() as conn:
-        existe = conn.execute("SELECT carnet FROM estudiantes WHERE carnet = %s", (carnet,)).fetchone()
-        if not existe:
-            raise EstudianteNoEncontrado()
-        conn.execute("""
+        cursor = conn.execute("""
             UPDATE estudiantes
             SET nombre=%s, fecha_nacimiento=%s, carrera=%s, facultad=%s, sexo=%s
             WHERE carnet=%s
         """, (est.nombre, _normalizar_fecha_nacimiento(est.fecha_nacimiento), est.carrera, est.facultad, est.sexo, carnet))
+        # MySQL cuenta las filas *cambiadas*, no las encontradas: guardar una ficha sin
+        # cambios también da 0. Solo en ese caso se mira si el carnet existe.
+        if cursor.rowcount == 0 and not conn.execute(
+            "SELECT 1 FROM estudiantes WHERE carnet = %s", (carnet,)
+        ).fetchone():
+            raise EstudianteNoEncontrado()
         conn.commit()
 
 
 def eliminar(carnet):
     with conexion() as conn:
-        existe = conn.execute("SELECT carnet FROM estudiantes WHERE carnet = %s", (carnet,)).fetchone()
-        if not existe:
-            raise EstudianteNoEncontrado()
         try:
-            conn.execute("DELETE FROM estudiantes WHERE carnet = %s", (carnet,))
-            conn.commit()
+            cursor = conn.execute("DELETE FROM estudiantes WHERE carnet = %s", (carnet,))
         except pymysql.err.IntegrityError:
+            # La FK de `sesiones` impide borrar a quien tiene historial.
             raise TieneSesionesRegistradas() from None
+        if cursor.rowcount == 0:
+            raise EstudianteNoEncontrado()
+        conn.commit()
 
 
 def asegurar_desde_sesion(conn, carnet, nombre, carrera, facultad, sexo, fecha_nacimiento, fecha_registro):

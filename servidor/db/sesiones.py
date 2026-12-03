@@ -1,6 +1,6 @@
 import logging
-from datetime import datetime
 
+import tiempo
 from seudonimo import seudonimo
 
 from . import pcs as db_pcs
@@ -13,13 +13,13 @@ log = logging.getLogger("uvicorn.error")
 def registrar_sync(payload, ip):
     with conexion() as conn:
         cursor = conn.cursor()
-        ahora = datetime.now().isoformat()
+        ahora = tiempo.ahora().isoformat()
 
         db_pcs.upsert_conexion(cursor, payload.pc_id, payload.pc_nombre, ahora, ip)
 
         insertados = 0
         estudiantes_creados = 0
-        fecha_hoy = datetime.now().date().isoformat()
+        fecha_hoy = tiempo.hoy().isoformat()
         for s in payload.sesiones:
             if s.carnet:
                 try:

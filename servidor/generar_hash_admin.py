@@ -30,8 +30,8 @@ import sys
 from contrasenas_publicadas import es_contrasena_publicada
 
 ITERACIONES = 600_000  # recomendación OWASP (2023+) para PBKDF2-HMAC-SHA256
-# Mismos límites que PASSWORD_MIN_LONGITUD/PASSWORD_MAX_LONGITUD en routers/auth.py (no se
-# importan de ahí porque ese módulo exige SECRET_KEY y la conexión a la BD al importarse).
+# Mismos límites que PASSWORD_MIN_LONGITUD/PASSWORD_MAX_LONGITUD en seguridad/passwords.py,
+# copiados porque este script corre standalone, fuera del paquete de la app.
 MIN_LONGITUD = 12
 MAX_LONGITUD = 128
 

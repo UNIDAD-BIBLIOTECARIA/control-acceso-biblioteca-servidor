@@ -1,8 +1,7 @@
 from db import estado as db_estado
+from deps import limitar_escrituras_kiosko, require_auth, verificar_pc_id
 from fastapi import APIRouter, Depends, Request
 from models import EstadoPayload
-
-from routers.auth import limitar_escrituras_kiosko, require_auth, verificar_pc_id
 
 router = APIRouter(prefix="/estado", tags=["estado"])
 

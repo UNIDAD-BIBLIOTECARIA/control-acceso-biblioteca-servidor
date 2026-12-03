@@ -1,9 +1,8 @@
 from typing import Optional
 
 from db import reportes as db_reportes
+from deps import require_auth
 from fastapi import APIRouter, Depends, Query
-
-from routers.auth import require_auth
 
 router = APIRouter(prefix="/reportes", tags=["reportes"], dependencies=[Depends(require_auth)])
 

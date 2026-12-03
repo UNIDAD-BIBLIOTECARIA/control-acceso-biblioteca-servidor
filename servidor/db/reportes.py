@@ -1,10 +1,12 @@
-from datetime import date, timedelta
+from datetime import timedelta
+
+import tiempo
 
 from .connection import conexion
 
 
 def listar_sesiones(fecha=None, pc_id=None, carnet=None, carrera=None, limit=500, offset=0):
-    target_date = fecha or date.today().isoformat()
+    target_date = fecha or tiempo.hoy().isoformat()
 
     where_s = ["s.fecha = %s"]
     params_s = [target_date]
@@ -93,7 +95,7 @@ def pcs_activas():
 
 
 def resumen_dia(fecha=None):
-    target = fecha or date.today().isoformat()
+    target = fecha or tiempo.hoy().isoformat()
     with conexion() as conn:
         row = conn.execute("""
             SELECT
@@ -117,8 +119,8 @@ def resumen_dia(fecha=None):
 
 
 def estadisticas(desde=None, hasta=None):
-    hasta_date = hasta or date.today().isoformat()
-    desde_date = desde or (date.today() - timedelta(days=29)).isoformat()
+    hasta_date = hasta or tiempo.hoy().isoformat()
+    desde_date = desde or (tiempo.hoy() - timedelta(days=29)).isoformat()
 
     with conexion() as conn:
         por_dia = conn.execute("""

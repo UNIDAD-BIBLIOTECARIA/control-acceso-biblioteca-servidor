@@ -1,4 +1,4 @@
-from datetime import datetime
+import tiempo
 
 from .connection import conexion
 from .umbrales import calcular_estado
@@ -36,7 +36,7 @@ def fijar_api_key(pc_id, api_key_hash):
         asegurar(conn, pc_id, None)
         conn.execute(
             "UPDATE pcs SET api_key_hash = %s, api_key_generada = %s WHERE pc_id = %s",
-            (api_key_hash, datetime.now().isoformat(), pc_id),
+            (api_key_hash, tiempo.ahora().isoformat(), pc_id),
         )
         conn.commit()
 
@@ -65,7 +65,7 @@ def registrar_mantenimiento(pc_id):
     with conexion() as conn:
         cursor = conn.execute(
             "UPDATE pcs SET ultimo_mantenimiento = %s WHERE pc_id = %s",
-            (datetime.now().isoformat(), pc_id),
+            (tiempo.ahora().isoformat(), pc_id),
         )
         # El agente de hardware del cliente resetea su acumulador local al
         # detectar un nuevo ultimo_mantenimiento, pero eso solo se refleja

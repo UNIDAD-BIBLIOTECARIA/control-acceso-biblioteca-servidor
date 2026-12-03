@@ -10,7 +10,7 @@ recuerde no copiarlas: `db/connection.py` no arranca con ellas como
 acepta como contraseña nueva.
 
 Este módulo no importa nada de la app para poder usarse desde `db/` sin
-dependencias circulares con `routers/auth.py`."""
+dependencias circulares con `seguridad/passwords.py`."""
 
 import hashlib
 import hmac

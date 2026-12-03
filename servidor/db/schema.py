@@ -1,8 +1,8 @@
 import logging
 import os
 import re
-from datetime import UTC, datetime
 
+import tiempo
 from contrasenas_publicadas import es_hash_de_contrasena_publicada
 
 from .connection import conexion
@@ -121,7 +121,7 @@ def _aplicar_migraciones(conn):
             migrar(conn)
             conn.execute(
                 "INSERT INTO schema_migraciones (version, descripcion, aplicada) VALUES (%s, %s, %s)",
-                (version, descripcion, datetime.now(UTC).replace(tzinfo=None)),
+                (version, descripcion, tiempo.ahora_utc()),
             )
             conn.commit()
     finally:
@@ -260,7 +260,7 @@ def _sembrar_admin_inicial(conn):
 
     conn.execute(
         "INSERT INTO admins (username, password_hash, actualizado) VALUES (%s, %s, %s)",
-        (username, password_hash, datetime.now(UTC).replace(tzinfo=None)),
+        (username, password_hash, tiempo.ahora_utc()),
     )
     conn.commit()
     log.info("Administrador inicial '%s' creado a partir de ADMIN_USER/ADMIN_PASS_HASH.", username)

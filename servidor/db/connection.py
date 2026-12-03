@@ -1,13 +1,18 @@
+import logging
 import os
+import queue
 from contextlib import contextmanager
 
 import pymysql
 import pymysql.cursors
 from contrasenas_publicadas import es_contrasena_publicada
+from tiempo import MYSQL_TIME_ZONE
+
+log = logging.getLogger("uvicorn.error")
 
 
 def _require_env(name: str) -> str:
-    """Mismo criterio que `routers/auth.py` para `SECRET_KEY`: si falta la variable, el proceso
+    """Mismo criterio que `seguridad/tokens.py` para `SECRET_KEY`: si falta la variable, el proceso
     debe fallar de forma ruidosa al arrancar en vez de conectar con una credencial adivinable."""
     value = os.environ.get(name, "")
     if not value:
@@ -46,6 +51,11 @@ DB_CONNECT_TIMEOUT = int(os.environ.get("DB_CONNECT_TIMEOUT") or 5)
 DB_READ_TIMEOUT = int(os.environ.get("DB_READ_TIMEOUT") or 10)
 DB_WRITE_TIMEOUT = int(os.environ.get("DB_WRITE_TIMEOUT") or 10)
 
+# Conexiones ociosas que se guardan para reutilizar (ver `conexion()`). No es un tope: si
+# hay más requests simultáneos que conexiones guardadas, se abren conexiones extra y se
+# cierran al devolverlas. Con 16 kioscos y un panel, 4 alcanza de sobra.
+DB_POOL_SIZE = int(os.environ.get("DB_POOL_SIZE") or 4)
+
 
 class ConnectionWrapper:
     """Envuelve la conexion de pymysql para exponer conn.execute(), como sqlite3."""
@@ -71,6 +81,13 @@ class ConnectionWrapper:
     def commit(self):
         self._conn.commit()
 
+    def rollback(self):
+        self._conn.rollback()
+
+    def ping(self):
+        """Lanza excepción si la conexión ya no sirve (MySQL reiniciado, `wait_timeout`)."""
+        self._conn.ping(reconnect=False)
+
     def close(self):
         self._conn.close()
 
@@ -88,6 +105,10 @@ def get_connection(connect_timeout=None, read_timeout=None, write_timeout=None):
         connect_timeout=connect_timeout or DB_CONNECT_TIMEOUT,
         read_timeout=read_timeout or DB_READ_TIMEOUT,
         write_timeout=write_timeout or DB_WRITE_TIMEOUT,
+        # Zona de la sesión fija, sin depender del `time_zone` del servidor de
+        # MySQL: así `NOW()` está en el mismo reloj que `tiempo.ahora()` y los
+        # `hora_inicio` con desfase (`...-06:00`) se convierten a hora local.
+        init_command=f"SET time_zone = '{MYSQL_TIME_ZONE}'",
         **ssl_args,
     )
     return ConnectionWrapper(conn)
@@ -104,10 +125,68 @@ def ping(timeout=2):
         conn.close()
 
 
+# LIFO: se reutiliza primero la conexión usada más recientemente, y las que sobran quedan
+# al fondo sin uso. `queue` ya es thread-safe, y cada conexión la usa un solo hilo a la vez.
+_pool: queue.LifoQueue = queue.LifoQueue(maxsize=DB_POOL_SIZE)
+
+
+def _tomar():
+    try:
+        conn = _pool.get_nowait()
+    except queue.Empty:
+        return get_connection()
+    try:
+        conn.ping()
+        return conn
+    except Exception:
+        log.info("Conexión a MySQL del pool caída; se abre una nueva")
+        _cerrar(conn)
+        return get_connection()
+
+
+def _devolver(conn):
+    """Devuelve `conn` al pool, o la cierra si el pool está lleno o la conexión no responde.
+
+    El `rollback()` es obligatorio: con `autocommit=False` e InnoDB en REPEATABLE READ, un
+    SELECT sin commit deja abierta una transacción con su snapshot, y el siguiente request que
+    tomara esta conexión leería datos viejos. También descarta lo que un bloque que lanzó
+    excepción haya dejado sin confirmar."""
+    try:
+        conn.rollback()
+    except Exception:
+        _cerrar(conn)
+        return
+    try:
+        _pool.put_nowait(conn)
+    except queue.Full:
+        _cerrar(conn)
+
+
+def _cerrar(conn):
+    try:
+        conn.close()
+    except Exception:  # nosec B110 - ya estaba rota; no hay nada más que hacer con ella
+        pass
+
+
 @contextmanager
 def conexion():
-    conn = get_connection()
+    """Conexión a MySQL tomada de un pool chico, en vez de una nueva por consulta. Un request
+    llama a varias funciones de `db/` (verificar el JWT, ver si el `jti` está revocado y recién
+    ahí escribir), y abrir cada vez una conexión TCP con su autenticación costaba más que la
+    consulta misma. Antes de entregarla se le hace un ping, para no fallar con una conexión
+    que MySQL cerró mientras estaba guardada."""
+    conn = _tomar()
     try:
         yield conn
     finally:
-        conn.close()
+        _devolver(conn)
+
+
+def cerrar_pool():
+    """Cierra las conexiones guardadas (al apagar el servidor)."""
+    while True:
+        try:
+            _cerrar(_pool.get_nowait())
+        except queue.Empty:
+            return
