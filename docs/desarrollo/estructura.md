@@ -40,6 +40,7 @@ servidor/
 ├── panel/                 # SPA estática (HTML/CSS/JS) servida en /panel y /
 ├── scripts/               # backup/restore de MySQL, CA interna y certificados TLS
 ├── tests/                 # pytest (sin MySQL real: la capa db se reemplaza por dobles)
+├── exportar_openapi.py    # regenera ../openapi.json, el contrato que valida la CI del cliente
 ├── Dockerfile, docker-entrypoint.sh, healthcheck.py
 └── requirements.txt
 ```
@@ -66,6 +67,8 @@ Diagrama ER completo y detalle campo por campo en [`servidor/db/ESQUEMA.md`](../
 No se usa Alembic: una base nueva nace completa desde los `CREATE TABLE IF NOT EXISTS` de `init_db()`, y las anteriores se ponen al día con las migraciones versionadas de `MIGRACIONES` (`db/schema.py`), que se aplican una sola vez y quedan registradas en `schema_migraciones`. Reglas para agregar una: ver el comentario en `schema.py` y [`ESQUEMA.md`](../../servidor/db/ESQUEMA.md).
 
 ## Endpoints de la API
+
+**Contrato con el kiosko (`openapi.json`, en la raíz del repo).** Es el esquema OpenAPI que genera la app, versionado: después de cambiar una ruta o un modelo de `models/`, correr `cd servidor && python exportar_openapi.py` y versionar el resultado (`tests/test_openapi.py` falla si quedó desactualizado). La CI del cliente valida cada request del kiosko contra el de `main`, y el job `contrato-cliente` de este repo corre ese mismo test del cliente (`main`) contra el `openapi.json` del commit, para que un cambio que rompa a los kioscos instalados falle antes del merge. El esquema no incluye las validaciones de `model_validator` (p. ej. la combinación carrera/facultad del catálogo).
 
 > 🔒 = requiere JWT de admin válido, por `Authorization: Bearer <token>` (scripts/API) o por la cookie `access_token` que setea `/auth/login` (panel web) — 401 si falta o es inválido. Los marcados **kiosko o admin** aceptan también los headers `X-Kiosk-Key` + `X-PC-Id` de una PC (`require_kiosk_or_admin`, ver más abajo) — el cliente de escritorio no maneja JWT, así que usa esta vía. En escrituras (🔒 sin ser kiosko) autenticadas por la cookie, además se exige un header `X-CSRF-Token` (ver "Panel web" más abajo); autenticando por `Authorization: Bearer` no hace falta.
 

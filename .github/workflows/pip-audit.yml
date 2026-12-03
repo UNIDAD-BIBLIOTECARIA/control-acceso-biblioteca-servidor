@@ -59,6 +59,31 @@ jobs:
       - name: Correr tests
         run: pytest servidor/tests
 
+  # El kiosko se actualiza solo desde main del cliente: un cambio de ruta o de
+  # modelo acá que rompa lo que ese cliente manda tiene que fallar antes del
+  # merge. Corre el test de contrato del cliente contra el openapi.json de este
+  # commit (tests/test_openapi.py ya garantiza que está al día con la app).
+  contrato-cliente:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          repository: ${{ github.repository_owner }}/control-acceso-biblioteca-cliente
+          ref: main
+          path: cliente-main
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: "3.12"
+      - name: Instalar dependencias de test del cliente
+        run: pip install -r cliente-main/cliente/requirements-dev.txt
+      - name: Validar los requests del cliente contra este openapi.json
+        env:
+          OPENAPI_SERVIDOR: ${{ github.workspace }}/openapi.json
+          CONTRATO_OBLIGATORIO: "1"
+        run: pytest cliente-main/cliente/tests/test_contrato_api.py
+
   lint:
     runs-on: ubuntu-latest
     steps:
