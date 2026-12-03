@@ -74,3 +74,5 @@ desktop.ini
 
 .claude/
 .codebase-memory/
+# Estado local del despliegue automático (servidor/scripts/autodeploy.sh)
+.autodeploy/

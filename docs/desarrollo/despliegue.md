@@ -190,6 +190,34 @@ Los logs de los contenedores (`docker compose -f docker-compose.prod.yml logs`) 
 
 Más allá del `HEALTHCHECK` de Docker (que solo dice si el proceso responde), `GET /metrics` expone métricas en formato Prometheus (conteo y latencia de requests por endpoint/método/status — nada de negocio ni PII). Apagado por defecto; activarlo con `ENABLE_METRICS=true` en el `.env`. Sin autenticación propia — si se activa en producción, restringir el acceso a nivel de red (`SERVER_BIND_IP` y, si hace falta, reglas en la cadena `DOCKER-USER` de iptables, no UFW/firewalld, que Docker se salta) para que solo el scraper de Prometheus llegue a ese puerto.
 
+## Despliegue automático desde `main`
+
+El servidor está en la red local y GitHub no puede entrar a él, así que el despliegue es *pull*: un timer systemd corre `servidor/scripts/autodeploy.sh` cada 5 minutos y:
+
+1. Hace `git fetch` de `origin/main`. Si no hay nada nuevo, termina.
+2. Espera a que el CI (GitHub Actions) de ese commit termine **en verde**. Si falló o sigue corriendo, no despliega y vuelve a mirar en la siguiente pasada.
+3. Hace un backup de MySQL (`backup_db.sh`) antes de tocar nada.
+4. `git merge --ff-only` + `docker compose -f docker-compose.prod.yml up -d --build`.
+5. Espera a que el contenedor `servidor` quede `healthy`. Si no, vuelve al commit anterior, reconstruye y anota el commit fallido en `.autodeploy/ultimo_fallido` para no reintentarlo en bucle (se reintenta cuando llega otro commit a `main` o al borrar ese archivo).
+
+Instalación (una vez, en el checkout de producción, que tiene que estar en `main`, con el usuario dueño del repo, miembro del grupo `docker`):
+
+```bash
+git switch main
+./servidor/scripts/instalar_autodeploy.sh          # intervalo opcional: ... 10min
+```
+
+| Para | Comando |
+|---|---|
+| Ver lo que hizo | `journalctl -u biblioteca-autodeploy -f` |
+| Forzar una revisión ya | `sudo systemctl start biblioteca-autodeploy` |
+| Pausar los despliegues | `sudo systemctl stop biblioteca-autodeploy.timer` |
+| Desinstalar | `./servidor/scripts/instalar_autodeploy.sh --desinstalar` |
+
+Configuración opcional en `/etc/biblioteca-autodeploy.env` (`DEPLOY_BRANCH`, `REQUIRE_CI`, `GITHUB_TOKEN`, `HEALTH_TIMEOUT`, `BACKUP_DIR`). Sin token, la API pública de GitHub permite 60 consultas por hora, suficiente para un timer de 5 minutos.
+
+`main` está protegida en GitHub: solo se actualiza con un pull request que pase todos los checks del CI, sin force-push ni borrado. El flujo es `rama → PR a dev → PR de dev a main`, y lo que entra a `main` se despliega solo.
+
 ## Checklist de seguridad antes de producción
 
 - [ ] `SECRET_KEY` rellena con un valor fuerte y aleatorio (no vacía).
